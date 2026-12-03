@@ -8,7 +8,7 @@ class TSPDemoController {
     this.currentAlgorithm = null;
     this.canvas = document.getElementById('canvas');
     this.algorithmSelect = document.getElementById('algorithm');
-    this.sizeSelect = document.getElementById('size');
+    this.sizeInput = document.getElementById('size');
     this.newButton = document.getElementById('newButton');
     this.resetButton = document.getElementById('resetButton');
     this.stepButton = document.getElementById('stepButton');
@@ -20,7 +20,7 @@ class TSPDemoController {
     this.optimumLabel = document.getElementById('optimum');
     this.initialTourRadios = document.querySelectorAll('input[name="initialTour"]');
 
-    this.currentSize = Number(this.sizeSelect.value);
+    this.currentSize = this.sizeInput.valueAsNumber;
     this.animationSpeed = Number(document.querySelector('input[name="speed"]:checked').value);
 
     this.initialize();
@@ -54,7 +54,7 @@ class TSPDemoController {
    */
   setupEventListeners() {
     this.algorithmSelect.addEventListener('change', (e) => this.onAlgorithmChange(e));
-    this.sizeSelect.addEventListener('change', (e) => this.onSizeChange(e));
+    this.sizeInput.addEventListener('change', () => this.onSizeChange());
     this.newButton.addEventListener('click', () => this.onNewProblem());
     this.resetButton.addEventListener('click', () => this.onReset());
     this.stepButton.addEventListener('click', () => this.onStep());
@@ -92,15 +92,32 @@ class TSPDemoController {
   /**
    * Problem size changed
    */
-  onSizeChange(e) {
-    this.currentSize = Number(e.target.value);
+  onSizeChange() {
+    const size = this.getInputSize();
+    if (size === null) return;
+
+    this.currentSize = size;
     this.onNewProblem();
+  }
+
+  getInputSize() {
+    const size = this.sizeInput.valueAsNumber;
+    if (!Number.isSafeInteger(size) || size < 3) {
+      this.updateStatus('頂点数は3以上の整数を入力してください。');
+      return null;
+    }
+
+    return size;
   }
 
   /**
    * Create new problem
    */
   onNewProblem() {
+    const size = this.getInputSize();
+    if (size === null) return;
+
+    this.currentSize = size;
     this.currentAlgorithm.newProblem(this.currentSize);
     this.updateStatus(`新規問題を生成しました。頂点数: ${this.currentSize}`);
     this.resultLabel.textContent = '';
