@@ -20,10 +20,14 @@
           <select id="algorithm">
             <option value="3opt" selected>3-opt 交換改善法</option>
             <option value="2opt">2-opt 交換改善法</option>
+            <option value="lk">LK法（Lin-Kernighan法）</option>
+            <option value="branchbound">分枝限定法（厳密解）</option>
+            <option value="branchbound2optlk">2-opt + LK + 分枝限定法</option>
             <option value="nearest">最近近傍法</option>
             <option value="insertion">挿入法</option>
             <option value="christofides">Christofides法</option>
             <option value="christofides2opt">Christofides法 + 2-opt</option>
+            <option value="christofideslk">Christofides法 + LK法</option>
           </select>
         </div>
 
@@ -63,6 +67,7 @@
           <p id="status">「新規」または「ステップ」を押して開始してください。</p>
           <p id="result"></p>
           <p id="optimum"></p>
+          <p id="calculationTime">計算時間: 0.000 秒</p>
         </div>
       </div>
     </section>
@@ -71,14 +76,18 @@
   <script src="TSPInstance.js"></script>
   <script src="TSPCanvas.js"></script>
   <script src="TSPAlgorithm.js"></script>
+  <script src="TSPBranchBoundAlgorithm.js"></script>
   <script src="TSP2OptAlgorithm.js"></script>
   <script src="TSP3OptAlgorithm.js"></script>
+  <script src="TSPLinKernighanAlgorithm.js"></script>
+  <script src="TSP2OptLKBranchBoundAlgorithm.js"></script>
   <script src="TSPNearestNeighborAlgorithm.js"></script>
   <script src="TSPInsertionAlgorithm.js"></script>
   <script src="WeightedMatch.js"></script>
   <script src="GraphUtility.js"></script>
   <script src="TSPChristofidesAlgorithm.js"></script>
   <script src="TSPChristofides2OptAlgorithm.js"></script>
+  <script src="TSPChristofidesLKAlgorithm.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

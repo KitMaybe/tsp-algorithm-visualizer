@@ -11,6 +11,7 @@ class TSPAlgorithm {
     this.n = 0;
     this.running = false;
     this.runnable = false;
+    this.calculationTimeMs = 0;
     this.animationSpeed = 300; // milliseconds
     this.nodeColor = '#00ff00';
     this.copyright = '(C) 2006, 陳@電大 based on (C) 1999, Stephan.Mertens@Physik.Uni-Magdeburg.DE';
@@ -37,6 +38,7 @@ class TSPAlgorithm {
    */
   reset() {
     this.nConnection = 0;
+    this.calculationTimeMs = 0;
     this.canvas.eraseAllLinks();
     this.canvas.markAllNodes(this.nodeColor);
     this.runnable = this.tsp !== null;
@@ -84,13 +86,22 @@ class TSPAlgorithm {
     throw new Error('runStep() must be implemented by subclass');
   }
 
+  async runStepWithTiming() {
+    const startTime = performance.now();
+    try {
+      return await this.runStep();
+    } finally {
+      this.calculationTimeMs += performance.now() - startTime;
+    }
+  }
+
   /**
    * Run full algorithm with animation
    */
   async run(onProgress = null) {
     this.running = true;
     while (this.running && this.runnable) {
-      this.runnable = await this.runStep();
+      this.runnable = await this.runStepWithTiming();
       if (onProgress) onProgress();
       await new Promise(resolve => setTimeout(resolve, this.animationSpeed));
     }
@@ -115,7 +126,9 @@ class TSPAlgorithm {
       edges[i] = new Edge(0, 0, 0.0);
     }
 
+    const startTime = performance.now();
     const length = this.tsp.solve(edges);
+    this.calculationTimeMs += performance.now() - startTime;
 
     for (let i = 0; i < this.n; i++) {
       this.connection[i] = edges[i];
@@ -139,6 +152,10 @@ class TSPAlgorithm {
    */
   getStatus() {
     return `Tour length: ${this.getTourLength().toFixed(4)}`;
+  }
+
+  getResultLabel() {
+    return 'ツアーの長さ';
   }
 }
 

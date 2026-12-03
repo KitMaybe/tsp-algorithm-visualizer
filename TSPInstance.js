@@ -422,9 +422,70 @@ class TSPInstance {
   }
 
   /**
+   * Strengthened Held-Karp bound using adaptive subgradient ascent
+   */
+  heldKarpStrengthened(maxit, edgeList, degree, access) {
+    const pi = new Array(this.n).fill(0.0);
+    const bestEdges = Array.from({ length: this.n }, () => new Edge(0, 0, 0.0));
+    const bestDegree = new Array(this.n).fill(0);
+    const sqrtN = Math.sqrt(this.n);
+    const upperBound = this.bestLength * sqrtN;
+    const epsilon = 1e-12;
+    let bestBound = -this.INFINITE;
+    let stepScale = 1.8;
+    let stagnantIterations = 0;
+
+    for (let iteration = 0; iteration < maxit; iteration++) {
+      if (this.cancel) break;
+
+      const bound = this.oneTree(pi, edgeList, degree, access);
+      let normSquared = 0;
+      let isTour = true;
+      for (let i = 0; i < this.n; i++) {
+        const deviation = degree[i] - 2;
+        normSquared += deviation * deviation;
+        if (deviation !== 0) isTour = false;
+      }
+
+      if (bound > bestBound + epsilon || (isTour && bound >= bestBound - epsilon)) {
+        bestBound = bound;
+        stagnantIterations = 0;
+        for (let i = 0; i < this.n; i++) {
+          bestEdges[i].set(edgeList[i].from, edgeList[i].to, edgeList[i].length);
+          bestDegree[i] = degree[i];
+        }
+      } else {
+        stagnantIterations++;
+      }
+
+      if (isTour || bestBound >= this.bestLength - epsilon || normSquared === 0) break;
+
+      const gap = upperBound - bound * sqrtN;
+      if (gap <= epsilon) break;
+
+      const step = stepScale * gap / normSquared;
+      for (let i = 0; i < this.n; i++) {
+        pi[i] += step * (degree[i] - 2);
+      }
+
+      if (stagnantIterations >= Math.max(6, Math.floor(maxit / 8))) {
+        stepScale *= 0.5;
+        stagnantIterations = 0;
+        if (stepScale < 0.1) break;
+      }
+    }
+
+    for (let i = 0; i < this.n; i++) {
+      edgeList[i].set(bestEdges[i].from, bestEdges[i].to, bestEdges[i].length);
+      degree[i] = bestDegree[i];
+    }
+    return bestBound;
+  }
+
+  /**
    * Branch and bound algorithm
    */
-  branchbound(edges, access) {
+  branchbound(edges, access, strongOneTree = false) {
     if (this.cancel) return this.bestLength;
 
     const degree = new Array(this.n);
@@ -453,7 +514,9 @@ class TSPInstance {
     let result;
     if (this.initialBranch) {
       this.initialBranch = false;
-      result = this.heldKarp(5 * this.n, edges, degree, myAccess);
+      result = strongOneTree
+        ? this.heldKarpStrengthened(16 * this.n, edges, degree, myAccess)
+        : this.heldKarp(5 * this.n, edges, degree, myAccess);
     } else {
       // Update access information
       let changed = true;
@@ -483,7 +546,9 @@ class TSPInstance {
           }
         }
       }
-      result = this.heldKarp(this.n, edges, degree, myAccess);
+      result = strongOneTree
+        ? this.heldKarpStrengthened(6 * this.n, edges, degree, myAccess)
+        : this.heldKarp(this.n, edges, degree, myAccess);
     }
 
     if (result >= this.bestLength) return result;
@@ -540,7 +605,7 @@ class TSPInstance {
         myAccess[k1][k] = this.REQUIRED;
         myAccess[k][k2] = this.REQUIRED;
         myAccess[k2][k] = this.REQUIRED;
-        this.branchbound(edges, myAccess);
+        this.branchbound(edges, myAccess, strongOneTree);
         myAccess[k][k1] = this.FREE;
         myAccess[k1][k] = this.FREE;
         myAccess[k][k2] = this.FREE;
@@ -552,7 +617,7 @@ class TSPInstance {
       myAccess[k1][k] = this.REQUIRED;
       myAccess[k][k2] = this.EXCLUDED;
       myAccess[k2][k] = this.EXCLUDED;
-      this.branchbound(edges, myAccess);
+      this.branchbound(edges, myAccess, strongOneTree);
       myAccess[k][k1] = this.FREE;
       myAccess[k1][k] = this.FREE;
       myAccess[k][k2] = this.FREE;
@@ -561,7 +626,7 @@ class TSPInstance {
       // Branch 3: exclude (k,k1)
       myAccess[k][k1] = this.EXCLUDED;
       myAccess[k1][k] = this.EXCLUDED;
-      this.branchbound(edges, myAccess);
+      this.branchbound(edges, myAccess, strongOneTree);
       myAccess[k][k1] = this.FREE;
       myAccess[k1][k] = this.FREE;
     }
@@ -572,24 +637,41 @@ class TSPInstance {
   /**
    * Solve TSP and return tour
    */
-  solve(edges) {
-    if (!this.solutionValid) {
-      // First upper bound
-      this.bestLength = this.niInsertion(this.bestTour, true);
-      const x = this.niInsertion(edges, false);
+  solve(edges, options = {}) {
+    options = options || {};
+    const initialTour = options.initialTour || null;
+    const strongOneTree = Boolean(options.strongOneTree);
+    if (initialTour || strongOneTree) this.solutionValid = false;
 
-      if (x < this.bestLength) {
-        this.bestLength = x;
+    if (!this.solutionValid) {
+      if (initialTour) {
+        if (!this.isValidTour(initialTour)) {
+          throw new Error('Initial tour must be a valid Hamiltonian cycle.');
+        }
+        let length = 0;
         for (let i = 0; i < this.n; i++) {
-          this.bestTour[i].set(edges[i].from, edges[i].to,
-            this.dist[edges[i].from][edges[i].to]);
+          const edge = initialTour[i];
+          const edgeLength = this.dist[edge.from][edge.to];
+          this.bestTour[i].set(edge.from, edge.to, edgeLength);
+          length += edgeLength;
+        }
+        this.bestLength = length / Math.sqrt(this.n);
+      } else {
+        this.bestLength = this.niInsertion(this.bestTour, true);
+        const x = this.niInsertion(edges, false);
+        if (x < this.bestLength) {
+          this.bestLength = x;
+          for (let i = 0; i < this.n; i++) {
+            this.bestTour[i].set(edges[i].from, edges[i].to,
+              this.dist[edges[i].from][edges[i].to]);
+          }
         }
       }
 
       this.initialBranch = true;
       const access = Array(this.n).fill(null).map(() => new Array(this.n).fill(this.FREE));
 
-      this.branchbound(edges, access);
+      this.branchbound(edges, access, strongOneTree);
 
       if (!this.cancel) this.solutionValid = true;
     }
@@ -600,6 +682,23 @@ class TSPInstance {
     }
 
     return this.bestLength;
+  }
+
+  isValidTour(tour) {
+    if (!Array.isArray(tour) || tour.length !== this.n) return false;
+
+    const visited = new Set();
+    for (let i = 0; i < this.n; i++) {
+      const edge = tour[i];
+      const nextEdge = tour[(i + 1) % this.n];
+      if (!edge || !nextEdge || !Number.isInteger(edge.from) || !Number.isInteger(edge.to) ||
+          edge.from < 0 || edge.from >= this.n || edge.to < 0 || edge.to >= this.n ||
+          edge.from === edge.to || edge.to !== nextEdge.from || visited.has(edge.from)) {
+        return false;
+      }
+      visited.add(edge.from);
+    }
+    return visited.size === this.n;
   }
 }
 

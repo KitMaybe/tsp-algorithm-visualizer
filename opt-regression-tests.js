@@ -176,5 +176,129 @@ async function runOptRegressionTests() {
     assert(Math.abs(await solver.solve() - optimum) < 1e-10, 'Cached optimal length must remain consistent');
     results.push(`${n}-node optimal and displayed lengths passed`);
   }
+
+  const branchPoints = [[0, 0], [1, 0], [1, 1], [0, 1]];
+  const branchTsp = new TSPInstance(branchPoints.length, 0);
+  branchTsp.x = branchPoints.map(point => point[0]);
+  branchTsp.y = branchPoints.map(point => point[1]);
+  branchTsp.dist = branchPoints.map((a, i) => branchPoints.map((b, j) =>
+    i === j ? 10 : Math.hypot(a[0] - b[0], a[1] - b[1])));
+  const branchbound = Object.create(TSPBranchBoundAlgorithm.prototype);
+  branchbound.n = branchPoints.length;
+  branchbound.tsp = branchTsp;
+  branchbound.canvas = { drawLink() {} };
+  branchbound.connection = [];
+  branchbound.nConnection = 0;
+  branchbound.solved = false;
+  branchbound.status = '';
+  assert(await branchbound.runStep() === false, 'Branch-and-bound should finish in one step');
+  assert(branchbound.solved, 'Branch-and-bound should mark the exact solve as complete');
+  assertTour(branchbound);
+  assert(Math.abs(branchbound.getTourLength() - 2) < 1e-10,
+    'Branch-and-bound must display the exact square-tour length');
+  assert(branchbound.getResultLabel() === '最適ツアーの長さ',
+    'Branch-and-bound must label its result as optimal');
+  results.push('branch-and-bound exact solve passed');
+
+  const crossingPoints = [[0, 0], [1, 1], [0, 1], [1, 0]];
+  const combinedTsp = new TSPInstance(crossingPoints.length, 0);
+  combinedTsp.x = crossingPoints.map(point => point[0]);
+  combinedTsp.y = crossingPoints.map(point => point[1]);
+  combinedTsp.dist = crossingPoints.map((a, i) => crossingPoints.map((b, j) =>
+    i === j ? 10 : Math.hypot(a[0] - b[0], a[1] - b[1])));
+  const testCanvas = Object.create(TSPCanvas.prototype);
+  testCanvas.drawLink = () => {};
+  testCanvas.markNode = () => {};
+  testCanvas.markAllNodes = () => {};
+  testCanvas.eraseAllLinks = () => {};
+
+  const initialUpperBound = (2 * Math.SQRT2 + 2) / Math.sqrt(crossingPoints.length);
+  let receivedImprovedTour = false;
+  const solveWithOptions = combinedTsp.solve.bind(combinedTsp);
+  combinedTsp.solve = (edges, options) => {
+    assert(options.strongOneTree, 'Combined solver must enable the strengthened 1-tree bound');
+    assert(combinedTsp.isValidTour(options.initialTour),
+      'Combined solver must pass a valid 2-opt+LK tour as the initial upper bound');
+    const upperBound = options.initialTour.reduce((sum, edge) =>
+      sum + combinedTsp.distance(edge.from, edge.to), 0) / Math.sqrt(combinedTsp.n);
+    assert(upperBound < initialUpperBound - 1e-12,
+      '2-opt+LK must improve the initial crossing tour before exact search');
+    receivedImprovedTour = true;
+    return solveWithOptions(edges, options);
+  };
+
+  const combined = new TSP2OptLKBranchBoundAlgorithm(testCanvas);
+  combined.n = crossingPoints.length;
+  combined.tsp = combinedTsp;
+  combined.reset();
+  let steps = 0;
+  while (await combined.runStep()) {
+    steps++;
+    assert(steps < 1000, 'Combined solver should reach branch-and-bound');
+  }
+  assert(receivedImprovedTour, 'Combined solver must invoke exact search with its heuristic tour');
+  assert(combined.solved, 'Combined solver must complete the exact search');
+  assert(Math.abs(combined.getTourLength() - 2) < 1e-10,
+    'Combined solver must return the exact square-tour length');
+  results.push('2-opt+LK initial bound and strengthened branch-and-bound passed');
+
+  const strongPoints = [
+    [0.08, 0.1], [0.86, 0.15], [0.91, 0.8],
+    [0.12, 0.91], [0.33, 0.54], [0.7, 0.45]
+  ];
+  const strongTsp = new TSPInstance(strongPoints.length, 0);
+  strongTsp.x = strongPoints.map(point => point[0]);
+  strongTsp.y = strongPoints.map(point => point[1]);
+  strongTsp.dist = strongPoints.map((a, i) => strongPoints.map((b, j) =>
+    i === j ? 10 : Math.hypot(a[0] - b[0], a[1] - b[1])));
+  const strongInitialTour = strongPoints.map((_, i) => {
+    const to = (i + 1) % strongPoints.length;
+    return new Edge(i, to, strongTsp.distance(i, to));
+  });
+  const strongInitialLength = strongInitialTour.reduce((sum, edge) => sum + edge.length, 0) /
+    Math.sqrt(strongPoints.length);
+  let exactRawLength = Infinity;
+  const visit = (node, visited, length) => {
+    if (visited.size === strongPoints.length) {
+      exactRawLength = Math.min(exactRawLength, length + strongTsp.distance(node, 0));
+      return;
+    }
+    for (let next = 1; next < strongPoints.length; next++) {
+      if (!visited.has(next)) {
+        visited.add(next);
+        visit(next, visited, length + strongTsp.distance(node, next));
+        visited.delete(next);
+      }
+    }
+  };
+  visit(0, new Set([0]), 0);
+  let initialBoundPreserved = false;
+  let rootStrongBound = null;
+  const originalBranchBound = strongTsp.branchbound.bind(strongTsp);
+  strongTsp.branchbound = (edges, access, strongOneTree) => {
+    if (strongTsp.initialBranch) {
+      initialBoundPreserved = Math.abs(strongTsp.bestLength - strongInitialLength) < 1e-10;
+    }
+    return originalBranchBound(edges, access, strongOneTree);
+  };
+  const originalStrengthenedBound = strongTsp.heldKarpStrengthened.bind(strongTsp);
+  strongTsp.heldKarpStrengthened = (...args) => {
+    const bound = originalStrengthenedBound(...args);
+    if (rootStrongBound === null) rootStrongBound = bound;
+    return bound;
+  };
+  const strongEdges = Array.from({ length: strongPoints.length }, () => new Edge(0, 0, 0));
+  const strongLength = strongTsp.solve(strongEdges, {
+    initialTour: strongInitialTour,
+    strongOneTree: true
+  });
+  const exactLength = exactRawLength / Math.sqrt(strongPoints.length);
+  assert(initialBoundPreserved, 'The supplied tour length must seed the branch-and-bound upper bound');
+  assert(rootStrongBound <= exactLength + 1e-10,
+    'Strengthened 1-tree bound must not exceed the exact tour length');
+  assert(Math.abs(strongLength - exactLength) < 1e-10,
+    'Strengthened branch-and-bound must match exhaustive search');
+  results.push('strengthened 1-tree bound and six-node exact search passed');
+
   return results;
 }

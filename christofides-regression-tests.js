@@ -264,5 +264,79 @@ async function runChristofidesTests() {
   } finally {
     baseline.canvas.destroy();
   }
+
+  const lkBaseline = new TSPChristofidesAlgorithm(document.getElementById('canvas'));
+  const combinedLK = new TSPChristofidesLKAlgorithm(lkBaseline.canvas);
+  try {
+    for (const size of [4, 8, 12]) {
+      const x = Array.from({ length: size }, random);
+      const y = Array.from({ length: size }, random);
+      const tsp = {
+        n: size, x, y,
+        distance(i, j) { return Math.hypot(x[i] - x[j], y[i] - y[j]); }
+      };
+
+      for (const solver of [lkBaseline, combinedLK]) {
+        solver.n = size;
+        solver.tsp = tsp;
+        solver.connection = Array.from({ length: size }, () => new Edge(0, 0, 0));
+        solver.canvas.showNodes(tsp, '#00ff00');
+        solver.reset();
+        if (solver === lkBaseline) {
+          let steps = 0;
+          while (await solver.runStep()) {
+            assertChristofides(++steps <= size * 3, 'Christofides法が完了しません');
+          }
+        } else {
+          let steps = 0;
+          while (solver.phase !== 'lk') {
+            assertChristofides(await solver.runStep(), 'LK法へ移行する前に終了しました');
+            assertChristofides(++steps <= size * 3, 'LK法へ移行しません');
+          }
+        }
+      }
+
+      const initialLength = lkBaseline.getTourLength();
+      assertChristofides(Math.abs(combinedLK.getTourLength() - initialLength) < 1e-10,
+        'ChristofidesツアーがLK法へ正しく引き継がれていません');
+      assertChristofides(combinedLK.connection.every((edge, i) =>
+        edge.from === lkBaseline.connection[i].from && edge.to === lkBaseline.connection[i].to),
+      'Christofidesツアーの辺順がLK法への引継ぎで変化しました');
+
+      let previousLength = initialLength;
+      let finished = false;
+      for (let steps = 0; steps < 1000; steps++) {
+        const continuing = await combinedLK.runStep();
+        const length = combinedLK.getTourLength();
+        assertChristofides(length <= previousLength + 1e-10, 'LK法でツアーが長くなりました');
+        previousLength = length;
+        if (!continuing) {
+          finished = true;
+          break;
+        }
+      }
+      assertChristofides(finished && combinedLK.phase === 'complete',
+        'Christofides法 + LK法が完了しません');
+      assertChristofides(new Set(combinedLK.connection.map(edge => edge.from)).size === size,
+        'LK後のツアーで頂点が重複しています');
+      for (let i = 0; i < size; i++) {
+        assertChristofides(combinedLK.connection[i].to ===
+          combinedLK.connection[(i + 1) % size].from, 'LK後のツアーが連結していません');
+      }
+      combinedLK.reset();
+      assertChristofides(combinedLK.phase === 'mst' && combinedLK.nConnection === 0,
+        'Christofides法 + LK法をリセットできません');
+    }
+
+    combinedLK.newProblem(8);
+    combinedLK.setSpeed(0);
+    await combinedLK.run();
+    assertChristofides(combinedLK.phase === 'complete' && combinedLK.nConnection === 8,
+      'Christofides法 + LK法の連続実行が完了しません');
+    results.push('Christofides法 + LK法: ツアー引継ぎ・改善・リセット・連続実行 passed');
+  } finally {
+    lkBaseline.canvas.destroy();
+  }
+
   return results;
 }

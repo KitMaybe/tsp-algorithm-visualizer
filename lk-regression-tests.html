@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <title>LK法の回帰テスト</title>
+</head>
+<body>
+  <h1>LK法の回帰テスト</h1>
+  <pre id="result">テスト実行中...</pre>
+  <script src="Edge.js"></script>
+  <script src="TSPAlgorithm.js"></script>
+  <script src="TSPLinKernighanAlgorithm.js"></script>
+  <script src="lk-regression-tests.js"></script>
+  <script>
+    runLKRegressionTests().then(
+      results => { document.getElementById('result').textContent = results.join('\n'); },
+      error => {
+        document.getElementById('result').textContent = `テスト失敗: ${error.message}`;
+        console.error(error);
+      }
+    );
+  </script>
+</body>
+</html>

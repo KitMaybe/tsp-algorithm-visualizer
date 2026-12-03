@@ -18,6 +18,7 @@ class TSPDemoController {
     this.statusLabel = document.getElementById('status');
     this.resultLabel = document.getElementById('result');
     this.optimumLabel = document.getElementById('optimum');
+    this.calculationTimeLabel = document.getElementById('calculationTime');
     this.initialTourRadios = document.querySelectorAll('input[name="initialTour"]');
 
     this.currentSize = this.sizeInput.valueAsNumber;
@@ -34,10 +35,14 @@ class TSPDemoController {
     this.algorithms['3opt'] = new TSP3OptAlgorithm(this.canvas);
     const sharedCanvas = this.algorithms['3opt'].canvas;
     this.algorithms['2opt'] = new TSP2OptAlgorithm(sharedCanvas);
+    this.algorithms['lk'] = new TSPLinKernighanAlgorithm(sharedCanvas);
+    this.algorithms['branchbound'] = new TSPBranchBoundAlgorithm(sharedCanvas);
+    this.algorithms['branchbound2optlk'] = new TSP2OptLKBranchBoundAlgorithm(sharedCanvas);
     this.algorithms['nearest'] = new TSPNearestNeighborAlgorithm(sharedCanvas);
     this.algorithms['insertion'] = new TSPInsertionAlgorithm(sharedCanvas);
     this.algorithms['christofides'] = new TSPChristofidesAlgorithm(sharedCanvas);
     this.algorithms['christofides2opt'] = new TSPChristofides2OptAlgorithm(sharedCanvas);
+    this.algorithms['christofideslk'] = new TSPChristofidesLKAlgorithm(sharedCanvas);
 
     this.currentAlgorithm = this.algorithms['3opt'];
     this.applyOptions();
@@ -121,6 +126,7 @@ class TSPDemoController {
     this.currentAlgorithm.newProblem(this.currentSize);
     this.updateStatus(`新規問題を生成しました。頂点数: ${this.currentSize}`);
     this.resultLabel.textContent = '';
+    this.updateCalculationTime();
   }
 
   /**
@@ -130,6 +136,7 @@ class TSPDemoController {
     this.currentAlgorithm.reset();
     this.updateStatus('リセットしました。');
     this.resultLabel.textContent = '';
+    this.updateCalculationTime();
   }
 
   /**
@@ -143,18 +150,19 @@ class TSPDemoController {
 
     this.setBusy(true);
     try {
-      const continueFlag = await this.currentAlgorithm.runStep();
+      const continueFlag = await this.currentAlgorithm.runStepWithTiming();
       this.updateStatus(this.currentAlgorithm.getStatus());
 
       if (!continueFlag) {
         this.currentAlgorithm.runnable = false;
-        this.resultLabel.textContent = `ツアーの長さ: ${this.currentAlgorithm.getTourLength().toFixed(4)}`;
+        this.resultLabel.textContent = `${this.currentAlgorithm.getResultLabel()}: ${this.currentAlgorithm.getTourLength().toFixed(4)}`;
         this.updateStatus('最適化完了。「リセット」または「新規」で再開できます。');
       }
     } catch (error) {
       this.updateStatus(`実行エラー: ${error.message}`);
       console.error(error);
     } finally {
+      this.updateCalculationTime();
       this.setBusy(false);
     }
   }
@@ -172,14 +180,18 @@ class TSPDemoController {
     this.updateStatus('実行中...');
 
     try {
-      await this.currentAlgorithm.run(() => this.updateStatus(this.currentAlgorithm.getStatus()));
-      this.resultLabel.textContent = `ツアーの長さ: ${this.currentAlgorithm.getTourLength().toFixed(4)}`;
+      await this.currentAlgorithm.run(() => {
+        this.updateStatus(this.currentAlgorithm.getStatus());
+        this.updateCalculationTime();
+      });
+      this.resultLabel.textContent = `${this.currentAlgorithm.getResultLabel()}: ${this.currentAlgorithm.getTourLength().toFixed(4)}`;
       this.updateStatus('実行完了。');
     } catch (error) {
       this.updateStatus(`実行エラー: ${error.message}`);
       console.error(error);
     } finally {
       this.currentAlgorithm.running = false;
+      this.updateCalculationTime();
       this.setBusy(false);
     }
   }
@@ -204,6 +216,7 @@ class TSPDemoController {
       this.updateStatus(`計算エラー: ${error.message}`);
       console.error(error);
     } finally {
+      this.updateCalculationTime();
       this.setBusy(false);
     }
   }
@@ -237,6 +250,11 @@ class TSPDemoController {
     if (this.statusLabel) {
       this.statusLabel.textContent = message;
     }
+  }
+
+  updateCalculationTime() {
+    const timeSeconds = (this.currentAlgorithm.calculationTimeMs / 1000).toFixed(3);
+    this.calculationTimeLabel.textContent = `計算時間: ${timeSeconds} 秒`;
   }
 }
 
