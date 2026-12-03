@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <title>キャンバス描画の回帰テスト</title>
+</head>
+<body>
+  <h1>キャンバス描画の回帰テスト</h1>
+  <pre id="result">テスト実行中...</pre>
+  <canvas id="canvas" style="width: 400px; height: 300px; border: 2px solid black"></canvas>
+  <script src="TSPCanvas.js"></script>
+  <script>
+    async function runCanvasTests() {
+      const element = document.getElementById('canvas');
+      const originalDpi = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
+      const canvas = new TSPCanvas(element);
+      const instance = { n: 4, x: [0, 1, 0.2, 0.9], y: [0, 1, 0.7, 0.1] };
+      const results = [];
+      const assert = (condition, message) => {
+        if (!condition) throw new Error(message);
+      };
+      const verify = dpi => {
+        const width = element.clientWidth;
+        const height = element.clientHeight;
+        assert(element.width === Math.round(width * dpi),
+          `キャンバスの幅が不正です: ${element.width}, ${width}, DPI ${dpi}`);
+        assert(element.height === Math.round(height * dpi),
+          `キャンバスの高さが不正です: ${element.height}, ${height}, DPI ${dpi}`);
+        for (let i = 0; i < instance.n; i++) {
+          const x = canvas.x[i];
+          const y = canvas.y[i];
+          assert(x - canvas.size / 2 >= 0 && x + canvas.size / 2 <= width &&
+            y - canvas.size / 2 >= 0 && y + canvas.size / 2 <= height,
+          `頂点 ${i} が枠の外です`);
+          const pixel = canvas.ctx.getImageData(
+            Math.floor(x * element.width / width),
+            Math.floor(y * element.height / height), 1, 1
+          ).data;
+          assert(pixel[1] > 200 && pixel[0] < 30 && pixel[2] < 30,
+            `頂点 ${i} が表示されていません`);
+        }
+      };
+      try {
+        for (const dpi of [1, 1.5, 2]) {
+          Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: dpi });
+          element.style.width = '400px';
+          element.style.height = '300px';
+          canvas.showNodes(instance, '#00ff00');
+          canvas.drawLink(0, 1, '#0000ff');
+          verify(dpi);
+          await new Promise(resolve => setTimeout(resolve, 100));
+          const oldX = canvas.x[1];
+          element.style.width = '220px';
+          element.style.height = '180px';
+          await new Promise(resolve => setTimeout(resolve, 100));
+          verify(dpi);
+          assert(canvas.x[1] !== oldX, 'リサイズ後に頂点の座標が更新されていません');
+          assert(canvas.link[0][1] === '#0000ff', 'リサイズ後に辺が失われました');
+          results.push(`DPI ${dpi}: 初期描画・リサイズ passed`);
+        }
+        return results;
+      } finally {
+        canvas.destroy();
+        if (originalDpi) Object.defineProperty(window, 'devicePixelRatio', originalDpi);
+        else delete window.devicePixelRatio;
+      }
+    }
+
+    runCanvasTests().then(
+      results => { document.getElementById('result').textContent = results.join('\n'); },
+      error => {
+        document.getElementById('result').textContent = `テスト失敗: ${error.message}`;
+        console.error(error);
+      }
+    );
+  </script>
+</body>
+</html>

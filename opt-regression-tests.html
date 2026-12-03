@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <title>2-opt・3-opt 回帰テスト</title>
+</head>
+<body>
+  <h1>2-opt・3-opt 回帰テスト</h1>
+  <pre id="result">テスト実行中...</pre>
+  <script src="Edge.js"></script>
+  <script src="TSPInstance.js"></script>
+  <script src="TSPCanvas.js"></script>
+  <script src="TSPAlgorithm.js"></script>
+  <script src="TSP2OptAlgorithm.js"></script>
+  <script src="TSP3OptAlgorithm.js"></script>
+  <script src="opt-regression-tests.js"></script>
+  <script>
+    runOptRegressionTests().then(
+      results => { document.getElementById('result').textContent = results.join('\n'); },
+      error => {
+        document.getElementById('result').textContent = `テスト失敗: ${error.message}`;
+        console.error(error);
+      }
+    );
+  </script>
+</body>
+</html>

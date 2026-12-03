@@ -1,0 +1,230 @@
+/**
+ * Main controller for TSP Demo application
+ */
+
+class TSPDemoController {
+  constructor() {
+    this.algorithms = {};
+    this.currentAlgorithm = null;
+    this.canvas = document.getElementById('canvas');
+    this.algorithmSelect = document.getElementById('algorithm');
+    this.sizeSelect = document.getElementById('size');
+    this.newButton = document.getElementById('newButton');
+    this.resetButton = document.getElementById('resetButton');
+    this.stepButton = document.getElementById('stepButton');
+    this.runButton = document.getElementById('runButton');
+    this.solveButton = document.getElementById('solveButton');
+    this.speedOptions = document.querySelectorAll('input[name="speed"]');
+    this.statusLabel = document.getElementById('status');
+    this.resultLabel = document.getElementById('result');
+    this.optimumLabel = document.getElementById('optimum');
+    this.initialTourRadios = document.querySelectorAll('input[name="initialTour"]');
+
+    this.currentSize = Number(this.sizeSelect.value);
+    this.animationSpeed = Number(document.querySelector('input[name="speed"]:checked').value);
+
+    this.initialize();
+  }
+
+  /**
+   * Initialize the application
+   */
+  initialize() {
+    // Create algorithm instances
+    this.algorithms['3opt'] = new TSP3OptAlgorithm(this.canvas);
+    const sharedCanvas = this.algorithms['3opt'].canvas;
+    this.algorithms['2opt'] = new TSP2OptAlgorithm(sharedCanvas);
+    this.algorithms['nearest'] = new TSPNearestNeighborAlgorithm(sharedCanvas);
+    this.algorithms['insertion'] = new TSPInsertionAlgorithm(sharedCanvas);
+    this.algorithms['christofides'] = new TSPChristofidesAlgorithm(sharedCanvas);
+    this.algorithms['christofides2opt'] = new TSPChristofides2OptAlgorithm(sharedCanvas);
+
+    this.currentAlgorithm = this.algorithms['3opt'];
+    this.applyOptions();
+
+    // Setup event listeners
+    this.setupEventListeners();
+
+    // Setup UI
+    this.updateStatus('「新規」または「ステップ」を押して開始してください。');
+  }
+
+  /**
+   * Setup event listeners
+   */
+  setupEventListeners() {
+    this.algorithmSelect.addEventListener('change', (e) => this.onAlgorithmChange(e));
+    this.sizeSelect.addEventListener('change', (e) => this.onSizeChange(e));
+    this.newButton.addEventListener('click', () => this.onNewProblem());
+    this.resetButton.addEventListener('click', () => this.onReset());
+    this.stepButton.addEventListener('click', () => this.onStep());
+    this.runButton.addEventListener('click', () => this.onRun());
+    this.solveButton.addEventListener('click', () => this.onSolve());
+
+    this.speedOptions.forEach(radio => {
+      radio.addEventListener('change', (e) => this.onSpeedChange(e));
+    });
+
+    this.initialTourRadios.forEach(radio => {
+      radio.addEventListener('change', (e) => this.onInitialTourChange(e));
+    });
+  }
+
+  /**
+   * Algorithm selection changed
+   */
+  onAlgorithmChange(e) {
+    const algorithm = e.target.value;
+    this.currentAlgorithm = this.algorithms[algorithm] || this.algorithms['3opt'];
+    document.getElementById('title').textContent = `TSP: ${e.target.selectedOptions[0].textContent}`;
+    this.applyOptions();
+    this.onNewProblem();
+  }
+
+  applyOptions() {
+    this.currentAlgorithm.setSpeed(this.animationSpeed);
+    if (this.currentAlgorithm.setRandomStart) {
+      const selected = document.querySelector('input[name="initialTour"]:checked');
+      this.currentAlgorithm.setRandomStart(selected.value === 'random');
+    }
+  }
+
+  /**
+   * Problem size changed
+   */
+  onSizeChange(e) {
+    this.currentSize = Number(e.target.value);
+    this.onNewProblem();
+  }
+
+  /**
+   * Create new problem
+   */
+  onNewProblem() {
+    this.currentAlgorithm.newProblem(this.currentSize);
+    this.updateStatus(`新規問題を生成しました。頂点数: ${this.currentSize}`);
+    this.resultLabel.textContent = '';
+  }
+
+  /**
+   * Reset algorithm
+   */
+  onReset() {
+    this.currentAlgorithm.reset();
+    this.updateStatus('リセットしました。');
+    this.resultLabel.textContent = '';
+  }
+
+  /**
+   * Execute one step
+   */
+  async onStep() {
+    if (!this.currentAlgorithm.runnable) {
+      this.updateStatus('まず「新規」を押してください。');
+      return;
+    }
+
+    this.setBusy(true);
+    try {
+      const continueFlag = await this.currentAlgorithm.runStep();
+      this.updateStatus(this.currentAlgorithm.getStatus());
+
+      if (!continueFlag) {
+        this.currentAlgorithm.runnable = false;
+        this.resultLabel.textContent = `ツアーの長さ: ${this.currentAlgorithm.getTourLength().toFixed(4)}`;
+        this.updateStatus('最適化完了。「リセット」または「新規」で再開できます。');
+      }
+    } catch (error) {
+      this.updateStatus(`実行エラー: ${error.message}`);
+      console.error(error);
+    } finally {
+      this.setBusy(false);
+    }
+  }
+
+  /**
+   * Run algorithm continuously
+   */
+  async onRun() {
+    if (!this.currentAlgorithm.runnable) {
+      this.updateStatus('まず「新規」を押してください。');
+      return;
+    }
+
+    this.setBusy(true);
+    this.updateStatus('実行中...');
+
+    try {
+      await this.currentAlgorithm.run(() => this.updateStatus(this.currentAlgorithm.getStatus()));
+      this.resultLabel.textContent = `ツアーの長さ: ${this.currentAlgorithm.getTourLength().toFixed(4)}`;
+      this.updateStatus('実行完了。');
+    } catch (error) {
+      this.updateStatus(`実行エラー: ${error.message}`);
+      console.error(error);
+    } finally {
+      this.currentAlgorithm.running = false;
+      this.setBusy(false);
+    }
+  }
+
+  /**
+   * Solve optimally
+   */
+  async onSolve() {
+    if (!this.currentAlgorithm.tsp) {
+      this.updateStatus('まず「新規」を押してください。');
+      return;
+    }
+
+    this.setBusy(true);
+    this.updateStatus('最適解を計算中...');
+
+    try {
+      const length = await this.currentAlgorithm.solve();
+      this.resultLabel.textContent = `最適ツアーの長さ: ${length.toFixed(4)}`;
+      this.updateStatus('最適解を計算しました。');
+    } catch (error) {
+      this.updateStatus(`計算エラー: ${error.message}`);
+      console.error(error);
+    } finally {
+      this.setBusy(false);
+    }
+  }
+
+  setBusy(busy) {
+    document.querySelectorAll('.controls button, .controls select, .controls input')
+      .forEach(control => { control.disabled = busy; });
+  }
+
+  /**
+   * Speed changed
+   */
+  onSpeedChange(e) {
+    this.animationSpeed = parseInt(e.target.value);
+    this.currentAlgorithm.setSpeed(this.animationSpeed);
+  }
+
+  /**
+   * Initial tour option changed
+   */
+  onInitialTourChange(e) {
+    if (this.currentAlgorithm.setRandomStart) {
+      this.currentAlgorithm.setRandomStart(e.target.value === 'random');
+    }
+  }
+
+  /**
+   * Update status message
+   */
+  updateStatus(message) {
+    if (this.statusLabel) {
+      this.statusLabel.textContent = message;
+    }
+  }
+}
+
+// Initialize when DOM is ready
+document.addEventListener('DOMContentLoaded', () => {
+  new TSPDemoController();
+});
+

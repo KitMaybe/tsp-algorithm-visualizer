@@ -1,0 +1,315 @@
+/* TSP Demo - シンプルなスタイルシート */
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  font-family: Arial, sans-serif;
+  margin: 0;
+  padding: 0;
+  background-color: #c0c0c0;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+/* Header */
+.heading {
+  background-color: #000080;
+  color: white;
+  padding: 10px;
+  text-align: center;
+  border-bottom: 2px solid #000;
+}
+
+.heading h1 {
+  margin: 5px 0;
+  font-size: 20px;
+}
+
+.heading p {
+  margin: 2px 0;
+  font-size: 12px;
+}
+
+.eyebrow {
+  display: none;
+}
+
+.subtitle {
+  display: block;
+  font-size: 12px;
+  margin-top: 5px;
+}
+
+.badge {
+  display: none;
+}
+
+/* Main workspace */
+.workspace {
+  display: flex;
+  flex: 1;
+  gap: 5px;
+  padding: 5px;
+  min-height: 0;
+}
+
+/* Controls sidebar */
+.controls {
+  flex: 0 0 220px;
+  background-color: #c0c0c0;
+  border: 2px outset #dfdfdf;
+  padding: 5px;
+  overflow-y: auto;
+  font-size: 12px;
+}
+
+.control-group {
+  margin-bottom: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #808080;
+}
+
+.control-group:last-child {
+  border-bottom: none;
+  margin-bottom: 0;
+}
+
+.label {
+  display: block;
+  font-weight: bold;
+  margin-bottom: 5px;
+  font-size: 12px;
+}
+
+.control-group label {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+/* Select dropdown */
+select {
+  width: 100%;
+  padding: 2px;
+  border: 2px inset;
+  font-size: 12px;
+  background-color: white;
+  color: black;
+  font-family: Arial, sans-serif;
+}
+
+/* Fieldset */
+fieldset {
+  border: 2px groove #dfdfdf;
+  padding: 5px;
+  margin: 5px 0;
+  font-size: 12px;
+}
+
+fieldset legend {
+  font-weight: bold;
+  font-size: 12px;
+  padding: 0 2px;
+}
+
+fieldset label {
+  display: block;
+  margin-bottom: 3px;
+  cursor: pointer;
+}
+
+fieldset input[type="radio"] {
+  margin-right: 3px;
+  cursor: pointer;
+}
+
+/* Speed options */
+.speed-options {
+  display: flex;
+  gap: 15px;
+}
+
+.speed-options label {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.speed-options input {
+  margin-right: 3px;
+  cursor: pointer;
+}
+
+/* Button stack */
+.button-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 10px 0;
+}
+
+.button {
+  padding: 4px 8px;
+  border: 2px outset #dfdfdf;
+  background-color: #c0c0c0;
+  color: black;
+  font-size: 12px;
+  cursor: pointer;
+  font-family: Arial, sans-serif;
+  font-weight: bold;
+}
+
+.button:active {
+  border-style: inset;
+}
+
+.button:disabled {
+  color: #808080;
+  cursor: not-allowed;
+}
+
+.button-primary {
+  background-color: #c0c0c0;
+}
+
+.button-run {
+  background-color: #c0c0c0;
+}
+
+.button-solve {
+  background-color: #c0c0c0;
+  color: #ff0000;
+}
+
+.hint {
+  font-size: 10px;
+  color: #000080;
+  margin: 5px 0 0 0;
+}
+
+/* Visual area */
+.visual-area {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  background-color: #c0c0c0;
+  border: 2px outset #dfdfdf;
+  padding: 5px;
+  min-width: 300px;
+}
+
+.canvas-wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  min-height: 300px;
+  min-width: 0;
+}
+
+canvas {
+  flex: 1;
+  border: 2px inset;
+  background-color: white;
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.legend {
+  display: flex;
+  gap: 10px;
+  margin-top: 5px;
+  flex-wrap: wrap;
+  font-size: 11px;
+}
+
+.legend span {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border: 1px solid black;
+}
+
+.dot-green {
+  background-color: #00ff00;
+}
+
+.line {
+  display: inline-block;
+  width: 15px;
+  height: 1px;
+}
+
+.line-blue {
+  background-color: #0000ff;
+}
+
+.line-yellow {
+  background-color: #ffff00;
+  border-top: 1px solid black;
+}
+
+.line-cyan {
+  background-color: #00ffff;
+}
+
+.line-red {
+  background-color: #ff0000;
+}
+
+/* Status panel */
+.status-panel {
+  margin-top: 5px;
+  padding: 5px;
+  background-color: #c0c0c0;
+  border: 2px inset;
+  font-size: 12px;
+  min-height: 60px;
+}
+
+.status-panel p {
+  margin: 2px 0;
+  font-size: 11px;
+}
+
+.status-panel p:first-child {
+  margin-top: 0;
+}
+
+.result {
+  font-weight: bold;
+  color: #008000;
+}
+
+.optimum {
+  font-weight: bold;
+  color: #ff0000;
+}
+
+/* Footer */
+footer {
+  background-color: #c0c0c0;
+  border-top: 2px solid #000;
+  padding: 3px;
+  text-align: center;
+  font-size: 10px;
+  color: #000;
+}
