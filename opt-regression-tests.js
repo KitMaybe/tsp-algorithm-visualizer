@@ -186,7 +186,7 @@ async function runOptRegressionTests() {
   const branchbound = Object.create(TSPBranchBoundAlgorithm.prototype);
   branchbound.n = branchPoints.length;
   branchbound.tsp = branchTsp;
-  branchbound.canvas = { drawLink() {} };
+  branchbound.canvas = { drawLink() {}, markNode() {}, eraseAllLinks() {} };
   branchbound.connection = [];
   branchbound.nConnection = 0;
   branchbound.solved = false;
@@ -241,6 +241,42 @@ async function runOptRegressionTests() {
   assert(Math.abs(combined.getTourLength() - 2) < 1e-10,
     'Combined solver must return the exact square-tour length');
   results.push('2-opt+LK initial bound and strengthened branch-and-bound passed');
+
+  const improvedPoints = [
+    [0.990527356043458, 0.7833862097468227], [0.16684680292382836, 0.9107047582510859],
+    [0.07379586156457663, 0.2925387497525662], [0.29849986312910914, 0.7207429532427341],
+    [0.9003143347799778, 0.9541676153894514], [0.08607409941032529, 0.7263889445457608],
+    [0.793988005258143, 0.120520283235237], [0.26052010571584105, 0.46503463317640126],
+    [0.008855922147631645, 0.13988075940869749], [0.2571227350272238, 0.45658916258253157],
+    [0.3119156612083316, 0.6520407709758729]
+  ];
+  const improvedTsp = new TSPInstance(improvedPoints.length, 0);
+  improvedTsp.x = improvedPoints.map(point => point[0]);
+  improvedTsp.y = improvedPoints.map(point => point[1]);
+  improvedTsp.dist = improvedPoints.map((a, i) => improvedPoints.map((b, j) =>
+    i === j ? 10 : Math.hypot(a[0] - b[0], a[1] - b[1])));
+  const visibleEdges = new Map();
+  const edgeKey = (from, to) => `${Math.min(from, to)}:${Math.max(from, to)}`;
+  testCanvas.eraseAllLinks = () => visibleEdges.clear();
+  testCanvas.drawLink = (from, to, color) => visibleEdges.set(edgeKey(from, to), color);
+  const improved = new TSP2OptLKBranchBoundAlgorithm(testCanvas);
+  improved.n = improvedPoints.length;
+  improved.tsp = improvedTsp;
+  improved.reset();
+  steps = 0;
+  while (improved.phase !== 'branchbound') {
+    assert(await improved.runStep(), 'Heuristic phases must reach branch-and-bound');
+    assert(++steps < 1000, 'Heuristic phases should terminate');
+  }
+  const heuristicLength = improved.getTourLength();
+  assert(await improved.runStep() === false, 'Exact search should complete');
+  assert(improved.getTourLength() < heuristicLength - 1e-8,
+    'Exact search must improve the heuristic tour in this case');
+  const resultEdges = new Set(improved.connection.map(edge => edgeKey(edge.from, edge.to)));
+  assert(visibleEdges.size === improved.n && resultEdges.size === improved.n &&
+    [...resultEdges].every(key => visibleEdges.get(key) === '#0000ff'),
+    'The canvas must show only the final exact tour');
+  results.push('exact tour replaces the heuristic tour on the canvas');
 
   const strongPoints = [
     [0.08, 0.1], [0.86, 0.15], [0.91, 0.8],

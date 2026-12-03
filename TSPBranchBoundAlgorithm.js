@@ -31,9 +31,7 @@ class TSPBranchBoundAlgorithm extends TSPAlgorithm {
 
     this.connection = edges;
     this.nConnection = this.n;
-    for (const edge of edges) {
-      this.canvas.drawLink(edge.from, edge.to, '#0000ff');
-    }
+    this.redrawTour();
 
     this.solved = true;
     this.status = `最適解を求めました。長さ: ${length.toFixed(4)}`;
