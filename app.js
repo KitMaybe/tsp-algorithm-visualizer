@@ -13,13 +13,18 @@ class TSPDemoController {
     this.resetButton = document.getElementById('resetButton');
     this.stepButton = document.getElementById('stepButton');
     this.runButton = document.getElementById('runButton');
+    this.fastRunButton = document.getElementById('fastRunButton');
     this.solveButton = document.getElementById('solveButton');
+    this.compareButton = document.getElementById('compareButton');
     this.speedOptions = document.querySelectorAll('input[name="speed"]');
     this.statusLabel = document.getElementById('status');
     this.resultLabel = document.getElementById('result');
     this.optimumLabel = document.getElementById('optimum');
     this.calculationTimeLabel = document.getElementById('calculationTime');
     this.initialTourRadios = document.querySelectorAll('input[name="initialTour"]');
+    this.comparison = document.getElementById('comparison');
+    this.comparisonStatus = document.getElementById('comparisonStatus');
+    this.comparisonResults = document.getElementById('comparisonResults');
 
     this.currentSize = this.sizeInput.valueAsNumber;
     this.animationSpeed = Number(document.querySelector('input[name="speed"]:checked').value);
@@ -36,6 +41,7 @@ class TSPDemoController {
     const sharedCanvas = this.algorithms['3opt'].canvas;
     this.algorithms['2opt'] = new TSP2OptAlgorithm(sharedCanvas);
     this.algorithms['lk'] = new TSPLinKernighanAlgorithm(sharedCanvas);
+    this.algorithms['heldkarp'] = new TSPHeldKarpAlgorithm(sharedCanvas);
     this.algorithms['branchbound'] = new TSPBranchBoundAlgorithm(sharedCanvas);
     this.algorithms['branchbound2optlk'] = new TSP2OptLKBranchBoundAlgorithm(sharedCanvas);
     this.algorithms['nearest'] = new TSPNearestNeighborAlgorithm(sharedCanvas);
@@ -64,7 +70,9 @@ class TSPDemoController {
     this.resetButton.addEventListener('click', () => this.onReset());
     this.stepButton.addEventListener('click', () => this.onStep());
     this.runButton.addEventListener('click', () => this.onRun());
+    this.fastRunButton.addEventListener('click', () => this.onFastRun());
     this.solveButton.addEventListener('click', () => this.onSolve());
+    this.compareButton.addEventListener('click', () => this.onCompare());
 
     this.speedOptions.forEach(radio => {
       radio.addEventListener('change', (e) => this.onSpeedChange(e));
@@ -80,10 +88,19 @@ class TSPDemoController {
    */
   onAlgorithmChange(e) {
     const algorithm = e.target.value;
+    const problem = this.currentAlgorithm.tsp;
     this.currentAlgorithm = this.algorithms[algorithm] || this.algorithms['3opt'];
     document.getElementById('title').textContent = `TSP: ${e.target.selectedOptions[0].textContent}`;
     this.applyOptions();
-    this.onNewProblem();
+    if (!problem) {
+      this.onNewProblem();
+      return;
+    }
+
+    this.currentAlgorithm.setProblem(problem);
+    this.resultLabel.textContent = '';
+    this.updateCalculationTime();
+    this.updateStatus('同じ頂点配置で解法を切り替えました。');
   }
 
   applyOptions() {
@@ -124,6 +141,7 @@ class TSPDemoController {
 
     this.currentSize = size;
     this.currentAlgorithm.newProblem(this.currentSize);
+    this.clearComparison();
     this.updateStatus(`新規問題を生成しました。頂点数: ${this.currentSize}`);
     this.resultLabel.textContent = '';
     this.updateCalculationTime();
@@ -196,6 +214,108 @@ class TSPDemoController {
     }
   }
 
+  async onFastRun() {
+    if (!this.currentAlgorithm.runnable) {
+      this.updateStatus('まず「新規」または「リセット」を押してください。');
+      return;
+    }
+
+    this.setBusy(true);
+    this.updateStatus('実行中...');
+    try {
+      await this.currentAlgorithm.runFast();
+      this.resultLabel.textContent = `${this.currentAlgorithm.getResultLabel()}: ${this.currentAlgorithm.getTourLength().toFixed(4)}`;
+      this.updateStatus('実行完了。');
+    } catch (error) {
+      this.updateStatus(`実行エラー: ${error.message}`);
+      console.error(error);
+    } finally {
+      this.updateCalculationTime();
+      this.setBusy(false);
+    }
+  }
+
+  async onCompare() {
+    if (!this.currentAlgorithm.tsp) {
+      this.updateStatus('まず「新規」を押してください。');
+      return;
+    }
+
+    this.setBusy(true);
+    this.comparison.hidden = false;
+    this.comparisonResults.replaceChildren();
+    const results = [];
+    const randomStart = document.querySelector('input[name="initialTour"]:checked').value === 'random';
+    const options = Array.from(this.algorithmSelect.options);
+    let benchmarkCanvas;
+
+    try {
+      benchmarkCanvas = new TSPCanvas(document.createElement('canvas'));
+      for (const option of options) {
+        this.comparisonStatus.textContent = `計算中: ${option.textContent}`;
+        await new Promise(resolve => setTimeout(resolve, 0));
+        const row = { key: option.value, name: option.textContent };
+        try {
+          const result = await runBenchmarkAlgorithm(
+            this.algorithms[option.value].constructor,
+            this.currentAlgorithm.tsp,
+            benchmarkCanvas,
+            randomStart
+          );
+          row.length = result.length;
+          row.timeMs = result.timeMs;
+        } catch (error) {
+          row.error = error instanceof Error ? error.message || error.name : String(error) || '不明なエラー';
+          console.error(error);
+        }
+        results.push(row);
+        this.renderComparison(results);
+      }
+
+      const optimum = results.find(row => row.key === 'branchbound');
+      if (!optimum || optimum.error) {
+        this.comparisonStatus.textContent = '最適解を計算できなかったため、近似率は表示できません。';
+      } else if (optimum.length === 0) {
+        this.comparisonStatus.textContent = '最適巡回路長が0のため、近似率は定義できません。';
+      } else {
+        this.comparisonStatus.textContent = '比較が完了しました。';
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message || error.name : String(error) || '不明なエラー';
+      this.comparisonStatus.textContent = `比較エラー: ${message}`;
+      console.error(error);
+    } finally {
+      if (benchmarkCanvas) benchmarkCanvas.destroy();
+      this.setBusy(false);
+    }
+  }
+
+  renderComparison(results) {
+    const optimum = results.find(row => row.key === 'branchbound' && !row.error);
+    this.comparisonResults.replaceChildren();
+    for (const result of results) {
+      const row = document.createElement('tr');
+      const ratio = optimum && optimum.length > 0 && !result.error
+        ? (result.length / optimum.length).toFixed(4)
+        : '—';
+      const values = result.error
+        ? [result.name, `エラー: ${result.error}`, '—', '—']
+        : [result.name, result.length.toFixed(4), (result.timeMs / 1000).toFixed(3), ratio];
+      for (const value of values) {
+        const cell = document.createElement('td');
+        cell.textContent = value;
+        row.appendChild(cell);
+      }
+      this.comparisonResults.appendChild(row);
+    }
+  }
+
+  clearComparison() {
+    this.comparison.hidden = true;
+    this.comparisonResults.replaceChildren();
+    this.comparisonStatus.textContent = '';
+  }
+
   /**
    * Solve optimally
    */
@@ -241,6 +361,7 @@ class TSPDemoController {
     if (this.currentAlgorithm.setRandomStart) {
       this.currentAlgorithm.setRandomStart(e.target.value === 'random');
     }
+    this.clearComparison();
   }
 
   /**

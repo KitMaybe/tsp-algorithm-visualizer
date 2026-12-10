@@ -21,11 +21,17 @@ class TSPAlgorithm {
    * Create new problem instance
    */
   newProblem(size) {
-    this.n = size;
     const minDistance = this.canvas.getMinimumDistance();
-    this.tsp = new TSPInstance(size, minDistance);
-    this.connection = new Array(size);
-    for (let i = 0; i < size; i++) {
+    return this.setProblem(new TSPInstance(size, minDistance));
+  }
+
+  setProblem(problem) {
+    this.tsp = problem;
+    this.n = problem.n;
+    this.tsp.solutionValid = false;
+    this.tsp.cancel = false;
+    this.connection = new Array(this.n);
+    for (let i = 0; i < this.n; i++) {
       this.connection[i] = new Edge(0, 0, 0.0);
     }
     this.canvas.showNodes(this.tsp, this.nodeColor);
@@ -106,6 +112,19 @@ class TSPAlgorithm {
       await new Promise(resolve => setTimeout(resolve, this.animationSpeed));
     }
     this.running = false;
+  }
+
+  async runFast() {
+    this.running = true;
+    const startTime = performance.now();
+    try {
+      while (this.running && this.runnable) {
+        this.runnable = await this.runStep();
+      }
+    } finally {
+      this.calculationTimeMs += performance.now() - startTime;
+      this.running = false;
+    }
   }
 
   /**

@@ -57,6 +57,128 @@ async function runOptRegressionTests() {
   ];
   const results = [];
 
+  const switchCanvas = Object.create(TSPCanvas.prototype);
+  switchCanvas.showNodes = problem => { switchCanvas.problem = problem; };
+  switchCanvas.eraseAllLinks = () => {};
+  switchCanvas.markAllNodes = () => {};
+  switchCanvas.drawLink = () => {};
+  switchCanvas.markNode = () => {};
+  const switchProblem = new TSPInstance(4, 0);
+  const originalCoordinates = JSON.stringify([switchProblem.x, switchProblem.y, switchProblem.dist]);
+  const firstAlgorithm = new TSP2OptAlgorithm(switchCanvas).setProblem(switchProblem);
+  await firstAlgorithm.runFast();
+  switchProblem.solutionValid = true;
+  switchProblem.cancel = true;
+  const secondAlgorithm = new TSPBranchBoundAlgorithm(switchCanvas).setProblem(switchProblem);
+  assert(secondAlgorithm.tsp === switchProblem && switchCanvas.problem === switchProblem &&
+    JSON.stringify([switchProblem.x, switchProblem.y, switchProblem.dist]) === originalCoordinates,
+    'Switching algorithms must preserve the problem coordinates and distances');
+  assert(secondAlgorithm.runnable && secondAlgorithm.nConnection === 0 &&
+    secondAlgorithm.calculationTimeMs === 0 && !switchProblem.solutionValid && !switchProblem.cancel,
+    'Switching algorithms must reset execution and the exact-solver cache');
+  await secondAlgorithm.runFast();
+  assert(secondAlgorithm.nConnection === switchProblem.n && secondAlgorithm.getTourLength() > 0 &&
+    switchProblem.solutionValid,
+    'The newly selected exact solver must run on the preserved problem');
+  firstAlgorithm.setProblem(switchProblem);
+  assert(firstAlgorithm.runnable && firstAlgorithm.nConnection === 0 && firstAlgorithm.calculationTimeMs === 0,
+    'Returning to an earlier algorithm must start it again on the current problem');
+  results.push('algorithm switch preserves the problem and resets solver state');
+
+  const fastProbe = Object.create(TSPAlgorithm.prototype);
+  fastProbe.runnable = true;
+  fastProbe.calculationTimeMs = 100;
+  fastProbe.animationSpeed = 60000;
+  let probeSteps = 0;
+  fastProbe.runStep = async () => {
+    const until = performance.now() + 3;
+    while (performance.now() < until) {}
+    return ++probeSteps < 3;
+  };
+  const originalTimeout = window.setTimeout;
+  try {
+    window.setTimeout = () => { throw new Error('Fast run must not wait for animation'); };
+    await fastProbe.runFast();
+  } finally {
+    window.setTimeout = originalTimeout;
+  }
+  assert(probeSteps === 3 && !fastProbe.runnable && !fastProbe.running,
+    'Fast run must finish all steps without animation waits');
+  assert(fastProbe.calculationTimeMs >= 109,
+    'Fast run must continuously add elapsed execution time to previous calculation time');
+
+  const fastOpt = createAlgorithm(TSP2OptAlgorithm, points);
+  const steppedOpt = createAlgorithm(TSP2OptAlgorithm, points);
+  fastOpt.runnable = true;
+  fastOpt.calculationTimeMs = 0;
+  await fastOpt.runStep();
+  await steppedOpt.runStep();
+  await fastOpt.runFast();
+  while (await steppedOpt.runStep()) {}
+  assertTour(fastOpt);
+  assert(Math.abs(fastOpt.getTourLength() - steppedOpt.getTourLength()) < 1e-10,
+    'Fast run must resume the current tour and match ordinary steps');
+  results.push('fast execution and continuous timing passed');
+
+  const fastNearest = createAlgorithm(TSPNearestNeighborAlgorithm, points);
+  fastNearest.visited = new Array(points.length).fill(false);
+  fastNearest.currentNode = 0;
+  fastNearest.runnable = true;
+  fastNearest.calculationTimeMs = 0;
+  await fastNearest.runFast();
+  assertTour(fastNearest);
+  assert(!fastNearest.runnable, 'Nearest-neighbor fast run must finish');
+  results.push('nearest-neighbor fast execution passed');
+
+  const benchmarkPoints = [[0, 0], [1, 1], [0, 1], [1, 0]];
+  const benchmarkSource = new TSPInstance(benchmarkPoints.length, 0);
+  benchmarkSource.x = benchmarkPoints.map(point => point[0]);
+  benchmarkSource.y = benchmarkPoints.map(point => point[1]);
+  benchmarkSource.dist = benchmarkPoints.map((a, i) => benchmarkPoints.map((b, j) =>
+    i === j ? 10 : Math.hypot(a[0] - b[0], a[1] - b[1])));
+  benchmarkSource.cancel = true;
+  benchmarkSource.solutionValid = true;
+  benchmarkSource.bestLength = 123;
+  const benchmarkCanvas = Object.create(TSPCanvas.prototype);
+  benchmarkCanvas.eraseAllLinks = () => {};
+  benchmarkCanvas.markAllNodes = () => {};
+  benchmarkCanvas.drawLink = () => {};
+  benchmarkCanvas.markNode = () => {};
+  const benchmarkOpt = await runBenchmarkAlgorithm(TSP2OptAlgorithm, benchmarkSource, benchmarkCanvas, true);
+  const benchmarkExact = await runBenchmarkAlgorithm(TSPBranchBoundAlgorithm, benchmarkSource, benchmarkCanvas, true);
+  assert(Math.abs(benchmarkOpt.length - 2) < 1e-10 && Math.abs(benchmarkExact.length - 2) < 1e-10,
+    'Benchmark must use the same coordinates and independently compute the exact solution');
+  assert(benchmarkOpt.timeMs >= 0 && benchmarkExact.timeMs >= 0,
+    'Benchmark must report calculation times');
+  assert(benchmarkSource.solutionValid && benchmarkSource.cancel && benchmarkSource.bestLength === 123,
+    'Benchmark must not modify or reuse the original problem solver state');
+  let observedInitialTour;
+  class BenchmarkProbe extends TSPAlgorithm {
+    setRandomStart(randomStart) { observedInitialTour = randomStart; }
+    async runStep() {
+      this.tsp.x[0] = 100;
+      this.tsp.dist[0][1] = 100;
+      for (let i = 0; i < this.n; i++) this.connection[i].set(i, (i + 1) % this.n, 1);
+      this.nConnection = this.n;
+      return false;
+    }
+  }
+  await runBenchmarkAlgorithm(BenchmarkProbe, benchmarkSource, benchmarkCanvas, false);
+  assert(observedInitialTour === false, 'Benchmark must pass the selected initial tour setting');
+  assert(benchmarkSource.x[0] === 0 && benchmarkSource.dist[0][1] === Math.SQRT2,
+    'Benchmark must copy coordinates and distance rows');
+  class InvalidBenchmarkProbe extends TSPAlgorithm {
+    async runStep() { return false; }
+  }
+  let rejectedInvalidTour = false;
+  try {
+    await runBenchmarkAlgorithm(InvalidBenchmarkProbe, benchmarkSource, benchmarkCanvas, false);
+  } catch (error) {
+    rejectedInvalidTour = /巡回路/.test(error.message);
+  }
+  assert(rejectedInvalidTour, 'Benchmark must report an invalid tour as an error');
+  results.push('benchmark isolates solver state and uses the same problem');
+
   for (const Algorithm of [TSP2OptAlgorithm, TSP3OptAlgorithm]) {
     for (const nearest of [false, true]) {
       const algorithm = createAlgorithm(Algorithm, points, nearest);
@@ -131,6 +253,42 @@ async function runOptRegressionTests() {
       (originalLength + (-a.length - b.length - c.length + expected) / Math.sqrt(algorithm.n))) < 1e-10,
       `3-opt case ${op} must match its evaluated move`);
     results.push(`3-opt case ${op} passed`);
+  }
+
+  for (const heldKarpPoints of [
+    [[0, 0], [1, 0], [0, 1]],
+    [[0, 0], [1, 0], [1, 1], [0, 1]],
+    [[0.08, 0.1], [0.86, 0.15], [0.91, 0.8], [0.12, 0.91], [0.33, 0.54], [0.7, 0.45], [0.2, 0.3]]
+  ]) {
+    const algorithm = createAlgorithm(TSPHeldKarpAlgorithm, heldKarpPoints);
+    algorithm.canvas.markAllNodes = () => {};
+    algorithm.tsp.solve = () => { throw new Error('Held-Karp must not use branch-and-bound'); };
+    algorithm.solved = false;
+    let best = Infinity;
+    const visit = (node, remaining, length) => {
+      if (remaining.length === 0) {
+        best = Math.min(best, length + algorithm.tsp.distance(node, 0));
+        return;
+      }
+      for (const next of remaining) {
+        visit(next, remaining.filter(value => value !== next),
+          length + algorithm.tsp.distance(node, next));
+      }
+    };
+    visit(0, heldKarpPoints.slice(1).map((_, i) => i + 1), 0);
+
+    assert(await algorithm.runStep() === false, 'Held-Karp should finish in one step');
+    assertTour(algorithm);
+    assert(Math.abs(algorithm.getTourLength() - best / Math.sqrt(algorithm.n)) < 1e-10,
+      'Held-Karp tour must match exhaustive search');
+    assert(algorithm.canvas.draws === algorithm.n, 'Held-Karp must draw the complete tour');
+    algorithm.reset();
+    algorithm.animationSpeed = 0;
+    await algorithm.run();
+    assertTour(algorithm);
+    assert(Math.abs(algorithm.getTourLength() - best / Math.sqrt(algorithm.n)) < 1e-10,
+      'Held-Karp must also find the optimum after reset and continuous execution');
+    results.push(`${algorithm.n}-node Held-Karp exact tour passed`);
   }
 
   for (const points of [

@@ -21,6 +21,7 @@
             <option value="3opt" selected>3-opt 交換改善法</option>
             <option value="2opt">2-opt 交換改善法</option>
             <option value="lk">LK法（Lin-Kernighan法）</option>
+            <option value="heldkarp">Held-Karp法（動的計画法・厳密解）</option>
             <option value="branchbound">分枝限定法（厳密解）</option>
             <option value="branchbound2optlk">2-opt + LK + 分枝限定法</option>
             <option value="nearest">最近近傍法</option>
@@ -56,8 +57,11 @@
           <button type="button" id="resetButton">リセット</button>
           <button type="button" id="stepButton">ステップ</button>
           <button type="button" id="runButton">実行</button>
+          <button type="button" id="fastRunButton">待たずに実行</button>
           <button type="button" id="solveButton">最適解</button>
+          <button type="button" id="compareButton">全解法を比較</button>
         </div>
+        <p>全解法の比較には厳密解法も含まれます。頂点数が多い場合、非常に時間がかかります。</p>
       </aside>
 
       <div class="visual-area">
@@ -69,6 +73,17 @@
           <p id="optimum"></p>
           <p id="calculationTime">計算時間: 0.000 秒</p>
         </div>
+        <section id="comparison" hidden>
+          <h2>解法の比較</h2>
+          <p>同じ頂点配置を使用。近似率 = 巡回路長 ÷ 最適巡回路長。</p>
+          <p id="comparisonStatus" aria-live="polite"></p>
+          <table>
+            <thead>
+              <tr><th scope="col">解法</th><th scope="col">巡回路長</th><th scope="col">計算時間（秒）</th><th scope="col">近似率（倍）</th></tr>
+            </thead>
+            <tbody id="comparisonResults"></tbody>
+          </table>
+        </section>
       </div>
     </section>
   </main>
@@ -76,6 +91,7 @@
   <script src="TSPInstance.js"></script>
   <script src="TSPCanvas.js"></script>
   <script src="TSPAlgorithm.js"></script>
+  <script src="TSPHeldKarpAlgorithm.js"></script>
   <script src="TSPBranchBoundAlgorithm.js"></script>
   <script src="TSP2OptAlgorithm.js"></script>
   <script src="TSP3OptAlgorithm.js"></script>
@@ -88,6 +104,7 @@
   <script src="TSPChristofidesAlgorithm.js"></script>
   <script src="TSPChristofides2OptAlgorithm.js"></script>
   <script src="TSPChristofidesLKAlgorithm.js"></script>
+  <script src="TSPBenchmark.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

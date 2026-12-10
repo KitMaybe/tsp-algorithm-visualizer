@@ -23,7 +23,7 @@ class TSPNearestNeighborAlgorithm extends TSPAlgorithm {
    * Perform one step (add one edge)
    */
   async runStep() {
-    if (this.nConnection === 0) {
+    if (this.nConnection === 0 && !this.visited[0]) {
       this.visited[0] = true;
       this.currentNode = 0;
       return true;
