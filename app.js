@@ -22,6 +22,7 @@ class TSPDemoController {
     this.optimumLabel = document.getElementById('optimum');
     this.calculationTimeLabel = document.getElementById('calculationTime');
     this.initialTourRadios = document.querySelectorAll('input[name="initialTour"]');
+    this.lkDepthInput = document.getElementById('lkDepth');
     this.comparison = document.getElementById('comparison');
     this.comparisonStatus = document.getElementById('comparisonStatus');
     this.comparisonResults = document.getElementById('comparisonResults');
@@ -44,6 +45,7 @@ class TSPDemoController {
     this.algorithms['heldkarp'] = new TSPHeldKarpAlgorithm(sharedCanvas);
     this.algorithms['branchbound'] = new TSPBranchBoundAlgorithm(sharedCanvas);
     this.algorithms['branchbound2optlk'] = new TSP2OptLKBranchBoundAlgorithm(sharedCanvas);
+    this.algorithms['branchboundchristofideslk'] = new TSPChristofidesLKBranchBoundAlgorithm(sharedCanvas);
     this.algorithms['nearest'] = new TSPNearestNeighborAlgorithm(sharedCanvas);
     this.algorithms['insertion'] = new TSPInsertionAlgorithm(sharedCanvas);
     this.algorithms['christofides'] = new TSPChristofidesAlgorithm(sharedCanvas);
@@ -81,6 +83,8 @@ class TSPDemoController {
     this.initialTourRadios.forEach(radio => {
       radio.addEventListener('change', (e) => this.onInitialTourChange(e));
     });
+
+    this.lkDepthInput.addEventListener('change', () => this.onLkDepthChange());
   }
 
   /**
@@ -109,6 +113,24 @@ class TSPDemoController {
       const selected = document.querySelector('input[name="initialTour"]:checked');
       this.currentAlgorithm.setRandomStart(selected.value === 'random');
     }
+    if (this.currentAlgorithm.setMaxDepth) {
+      this.currentAlgorithm.setMaxDepth(this.getLkDepth());
+    }
+  }
+
+  getLkDepth() {
+    const min = Number(this.lkDepthInput.min);
+    const max = Number(this.lkDepthInput.max);
+    const depth = this.lkDepthInput.valueAsNumber;
+    const valid = Number.isFinite(depth) ? Math.min(max, Math.max(min, Math.round(depth))) : 5;
+    this.lkDepthInput.value = valid;
+    return valid;
+  }
+
+  onLkDepthChange() {
+    this.applyOptions();
+    this.clearComparison();
+    this.updateStatus(`LK法の深さを${this.getLkDepth()}に設定しました。`);
   }
 
   /**
@@ -246,7 +268,11 @@ class TSPDemoController {
     this.comparisonResults.replaceChildren();
     const results = [];
     const randomStart = document.querySelector('input[name="initialTour"]:checked').value === 'random';
-    const options = Array.from(this.algorithmSelect.options);
+    const lkDepth = this.getLkDepth();
+    // 厳密解法は「Christofides法 + LK + 分枝限定法」のみを比較対象にする
+    const excludedExactSolvers = new Set(['heldkarp', 'branchbound', 'branchbound2optlk']);
+    const options = Array.from(this.algorithmSelect.options)
+      .filter(option => !excludedExactSolvers.has(option.value));
     let benchmarkCanvas;
 
     try {
@@ -260,7 +286,8 @@ class TSPDemoController {
             this.algorithms[option.value].constructor,
             this.currentAlgorithm.tsp,
             benchmarkCanvas,
-            randomStart
+            randomStart,
+            lkDepth
           );
           row.length = result.length;
           row.timeMs = result.timeMs;
@@ -272,7 +299,7 @@ class TSPDemoController {
         this.renderComparison(results);
       }
 
-      const optimum = results.find(row => row.key === 'branchbound');
+      const optimum = results.find(row => row.key === 'branchboundchristofideslk');
       if (!optimum || optimum.error) {
         this.comparisonStatus.textContent = '最適解を計算できなかったため、近似率は表示できません。';
       } else if (optimum.length === 0) {
@@ -291,7 +318,7 @@ class TSPDemoController {
   }
 
   renderComparison(results) {
-    const optimum = results.find(row => row.key === 'branchbound' && !row.error);
+    const optimum = results.find(row => row.key === 'branchboundchristofideslk' && !row.error);
     this.comparisonResults.replaceChildren();
     for (const result of results) {
       const row = document.createElement('tr');

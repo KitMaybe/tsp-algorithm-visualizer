@@ -36,6 +36,7 @@ function createLKAlgorithm(points, nearest = false) {
     eraseAllLinks() {}
   };
   algorithm.randomStart = !nearest;
+  algorithm.maxDepthSetting = 5;
   algorithm.initialized = false;
   algorithm.pendingTour = null;
   algorithm.pendingRemovedEdges = [];
@@ -109,6 +110,17 @@ async function runLKRegressionTests() {
   assertLK(variableDepth.getTourLength() < variableDepthInitialLength,
     'Variable-depth move must improve the tour');
 
+  const shallow = createLKAlgorithm(variableDepthPoints);
+  shallow.setMaxDepth(2);
+  await shallow.runStep();
+  for (let step = 0; step < 100; step++) {
+    const move = shallow.findImprovingMove();
+    if (!move) break;
+    assertLK(move.removedEdges.length <= 2, 'Depth 2 must not remove more than two edges');
+    shallow.connection = move.tour;
+    shallow.nConnection = shallow.n;
+  }
+
   const nearest = createLKAlgorithm(crossingPoints, true);
   await nearest.runStep();
   assertLKTour(nearest);
@@ -118,6 +130,7 @@ async function runLKRegressionTests() {
   return [
     'Crossing tour improves and remains a single valid cycle',
     `Variable-depth move uses ${deeperMove.removedEdges.length} removed edges`,
+    'Configurable depth limit is respected',
     'Nearest-neighbor initial tour is supported'
   ];
 }

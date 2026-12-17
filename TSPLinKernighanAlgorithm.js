@@ -5,10 +5,16 @@ class TSPLinKernighanAlgorithm extends TSPAlgorithm {
   constructor(canvasElement) {
     super(canvasElement);
     this.randomStart = true;
+    this.maxDepthSetting = 5;
     this.initialized = false;
     this.pendingTour = null;
     this.pendingRemovedEdges = [];
     this.status = '初期ツアーを構築します。';
+  }
+
+  setMaxDepth(depth) {
+    this.maxDepthSetting = Math.max(2, Math.floor(depth));
+    return this;
   }
 
   reset() {
@@ -83,7 +89,7 @@ class TSPLinKernighanAlgorithm extends TSPAlgorithm {
           this.tsp.distance(from, a) - this.tsp.distance(from, b) || a - b)
         .slice(0, candidateLimit)
     );
-    const maxDepth = Math.min(5, Math.floor(this.n / 2));
+    const maxDepth = Math.min(this.maxDepthSetting, Math.floor(this.n / 2));
     const epsilon = 1e-12;
 
     for (let t1 = 0; t1 < this.n; t1++) {

@@ -4,6 +4,11 @@ class TSPChristofidesLKAlgorithm extends TSPChristofidesAlgorithm {
     this.lk = new TSPLinKernighanAlgorithm(this.canvas);
   }
 
+  setMaxDepth(depth) {
+    this.lk.setMaxDepth(depth);
+    return this;
+  }
+
   async runStep() {
     if (this.phase === 'lk') {
       const continuing = await this.lk.runStep();

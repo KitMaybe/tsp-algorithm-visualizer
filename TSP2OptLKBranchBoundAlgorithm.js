@@ -94,6 +94,11 @@ class TSP2OptLKBranchBoundAlgorithm extends TSPBranchBoundAlgorithm {
     }
   }
 
+  setMaxDepth(depth) {
+    this.lk.setMaxDepth(depth);
+    return this;
+  }
+
   setRandomStart(isRandom) {
     this.randomStart = isRandom;
     this.twoOpt.setRandomStart(isRandom);

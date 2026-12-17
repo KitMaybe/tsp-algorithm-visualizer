@@ -24,6 +24,7 @@
             <option value="heldkarp">Held-Karp法（動的計画法・厳密解）</option>
             <option value="branchbound">分枝限定法（厳密解）</option>
             <option value="branchbound2optlk">2-opt + LK + 分枝限定法</option>
+            <option value="branchboundchristofideslk">Christofides法 + LK + 分枝限定法</option>
             <option value="nearest">最近近傍法</option>
             <option value="insertion">挿入法</option>
             <option value="christofides">Christofides法</option>
@@ -44,6 +45,11 @@
         </fieldset>
 
         <div>
+          <label for="lkDepth">LK法の深さ</label>
+          <input id="lkDepth" type="number" min="2" max="10" step="1" value="5" inputmode="numeric">
+        </div>
+
+        <div>
           <span>速度</span>
           <div>
             <label><input type="radio" name="speed" value="100"> 速</label>
@@ -61,7 +67,7 @@
           <button type="button" id="solveButton">最適解</button>
           <button type="button" id="compareButton">全解法を比較</button>
         </div>
-        <p>全解法の比較には厳密解法も含まれます。頂点数が多い場合、非常に時間がかかります。</p>
+        <p>全解法の比較で用いる厳密解法は「Christofides法 + LK + 分枝限定法」のみです。頂点数が多い場合、時間がかかります。</p>
       </aside>
 
       <div class="visual-area">
@@ -104,6 +110,7 @@
   <script src="TSPChristofidesAlgorithm.js"></script>
   <script src="TSPChristofides2OptAlgorithm.js"></script>
   <script src="TSPChristofidesLKAlgorithm.js"></script>
+  <script src="TSPChristofidesLKBranchBoundAlgorithm.js"></script>
   <script src="TSPBenchmark.js"></script>
   <script src="app.js"></script>
 </body>

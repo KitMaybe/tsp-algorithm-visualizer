@@ -338,5 +338,34 @@ async function runChristofidesTests() {
     lkBaseline.canvas.destroy();
   }
 
+  const exactSolver = new TSPChristofidesLKBranchBoundAlgorithm(document.getElementById('canvas'));
+  try {
+    for (const size of [5, 8]) {
+      const tsp = new TSPInstance(size, 0);
+      exactSolver.n = size;
+      exactSolver.tsp = tsp;
+      exactSolver.connection = Array.from({ length: size }, () => new Edge(0, 0, 0));
+      exactSolver.canvas.showNodes(tsp, '#00ff00');
+      exactSolver.reset();
+
+      let steps = 0;
+      while (exactSolver.phase !== 'branchbound') {
+        assertChristofides(await exactSolver.runStep(), '分枝限定法へ移行する前に終了しました');
+        assertChristofides(++steps <= 1000, '分枝限定法へ移行しません');
+      }
+      assertChristofides(tsp.isValidTour(exactSolver.initialTour), '初期上界が有効なツアーではありません');
+      assertChristofides(await exactSolver.runStep() === false && exactSolver.solved,
+        '分枝限定法が完了しません');
+      assertChristofides(Math.abs(exactSolver.getTourLength() -
+        optimumTourLength(tsp) / Math.sqrt(size)) < 1e-8, '厳密解の長さが最適値と一致しません');
+      exactSolver.reset();
+      assertChristofides(exactSolver.phase === 'mst' && !exactSolver.solved,
+        'Christofides法 + LK + 分枝限定法をリセットできません');
+    }
+    results.push('Christofides法 + LK + 分枝限定法: 初期上界・厳密解・リセット passed');
+  } finally {
+    exactSolver.canvas.destroy();
+  }
+
   return results;
 }
